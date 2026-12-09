@@ -213,7 +213,7 @@ void loop()
         // PRUEBA DE PESA
         if (scale.is_ready())
         {
-            long reading = scale.read();
+            long reading = scale.read_average(5);
             Serial.print("HX711 reading: ");
             Serial.println(reading);
         }
