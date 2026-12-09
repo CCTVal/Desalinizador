@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Arduino R4 WiFi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0;
+      padding: 18px;
+      background-color: #f0f2f5;
+      color: #333;
+    }
+    .container { width: 100%; max-width: 1800px; margin: 0 auto; }
+    .dashboard-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px; align-items: start; }
+    .sidebar-stack { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      margin-bottom: 20px;
+    }
+    .config-card { padding: 18px; }
+    .config-card h2 { font-size: 1.15rem; }
+    .config-card .input-row { flex-direction: column; }
+    .config-card .input-row button { width: 100%; }
+    .config-card .config-group > div[style] { flex-direction: column; align-items: stretch !important; }
+    .config-card .config-group > div[style] select { flex: 1 1 auto !important; width: 100%; }
+    .frequency-controls { display: flex; flex-direction: column; gap: 8px; }
+    .frequency-controls button { width: 100%; }
+    .frequency-status { min-height: 18px; color: #495057; font-size: 0.8rem; }
+    .recording-card { margin-bottom: 20px; }
+    .recording-card h2 { font-size: 1.15rem; }
+    .recording-card .recording-controls { align-items: stretch; flex-direction: column; margin-top: 0; }
+    .recording-card .recording-duration { flex: auto; }
+    .recording-card .recording-controls button { width: 100%; }
+    .data-card { min-width: 0; }
+    h2 { margin-top: 0; color: #1a1a1a; font-size: 1.3rem; }
+    .config-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    label { font-size: 0.9rem; font-weight: 600; color: #555; }
+    .input-row { display: flex; gap: 10px; }
+    input[type="text"], input[type="number"], select {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 1rem;
+    }
+    button {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 6px;
+      background-color: #007bff;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    button:hover { background-color: #0056b3; }
+    button.disconnect { background-color: #dc3545; }
+    button.disconnect:hover { background-color: #a71d2a; }
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 15px;
+      margin-top: 10px;
+    }
+    .metric-box {
+      background: #f8f9fa;
+      padding: 15px;
+      border-radius: 8px;
+      border-left: 4px solid #007bff;
+    }
+    .metric-title { display: block; width: 100%; padding: 6px 8px; color: #555; font-size: 0.8rem; font-weight: 600; }
+    .metric-value { font-size: 1.8rem; font-weight: bold; color: #111; margin-top: 5px; }
+    .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .section-heading h2 { margin-bottom: 0; }
+    .frequency-indicator { color: #68727d; font-size: 0.85rem; font-weight: 400; }
+    .chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 22px; margin-top: 24px; }
+    .chart-panel { min-width: 0; }
+    .chart-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 38px; }
+    .chart-heading h3 { margin: 0; font-size: 1rem; }
+    .chart-title-controls { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .chart-heading select { min-width: 0; max-width: 138px; padding: 5px 7px; font-size: 0.9rem; }
+    .chart-reading { display: flex; align-items: baseline; gap: 5px; flex: 0 0 auto; color: #68727d; font-size: 0.82rem; }
+    .chart-reading-value { color: #303840; font-weight: 600; }
+    .chart-canvas-wrap { position: relative; margin-top: 8px; }
+    .chart-panel canvas { display: block; width: 100%; height: clamp(240px, 31vh, 410px); }
+    .chart-tooltip { position: absolute; z-index: 1; pointer-events: none; padding: 6px 9px; border-radius: 4px; background: #20272e; color: #fff; font-size: 0.82rem; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+    .chart-tooltip[hidden] { display: none; }
+    .status-bar {
+      margin-top: 15px;
+      font-size: 0.85rem;
+      padding: 8px;
+      border-radius: 4px;
+      text-align: center;
+      background-color: #e9ecef;
+      color: #495057;
+    }
+    .status-online { background-color: #d4edda; color: #155724; }
+    .status-offline { background-color: #f8d7da; color: #721c24; }
+    .pin-controls { display: flex; gap: 10px; margin-top: 18px; }
+    .pin-controls button { flex: 1; }
+    .pin-controls .valve-button { min-height: 48px; }
+    .pin-controls .valve-open { background-color: #dc3545; }
+    .pin-controls .valve-open:hover { background-color: #a71d2a; }
+    .pin-controls .valve-closed { background-color: #007bff; }
+    .pin-controls .valve-closed:hover { background-color: #0056b3; }
+    .pin-controls .valve-unknown { background-color: #6c757d; cursor: not-allowed; }
+    .pin-status { min-height: 20px; margin: 8px 0 0; color: #495057; font-size: 0.85rem; }
+    .recording-controls { display: flex; align-items: end; gap: 10px; margin-top: 22px; }
+    .recording-duration { display: flex; flex: 1; flex-direction: column; gap: 6px; }
+    .recording-status { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-top: 12px; color: #495057; font-size: 0.9rem; }
+    .recording-status.active { color: #a51d2d; font-weight: 600; }
+    .recording-dot { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 50%; background: #dc3545; animation: recording-pulse 1s ease-in-out infinite; }
+    @keyframes recording-pulse { 50% { opacity: 0.35; } }
+    #recordingPreview { width: min(720px, calc(100% - 32px)); max-height: 80vh; border: 0; border-radius: 8px; padding: 20px; }
+    #recordingPreview::backdrop { background: rgba(0, 0, 0, 0.45); }
+    #recordingPreview pre { max-height: 55vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.85rem/1.5 Consolas, monospace; }
+    .preview-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    @media (max-width: 480px) {
+      body { padding: 16px; }
+      .recording-controls { align-items: stretch; flex-direction: column; }
+      .recording-controls button { width: 100%; }
+    }
+    @media (max-width: 760px) {
+      .dashboard-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+      .config-card { margin-bottom: 16px; }
+      .recording-card { margin-bottom: 16px; }
+      .chart-grid { grid-template-columns: 1fr; }
+      .chart-panel canvas { height: 280px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container dashboard-layout">
+  <aside class="sidebar-stack">
+    <!-- Configuración de Conexión -->
+    <div class="card config-card">
+    <h2>Configuración del Dispositivo</h2>
+    <div class="config-group">
+      <label for="ipInput">Dirección IP del Arduino:</label>
+      <div class="input-row">
+        <input type="text" id="ipInput" placeholder="192.168.137.50" value="192.168.137.50">
+        <button id="btnToggle" onclick="toggleConexion()">Conectar</button>
+      </div>
+      
+      <div class="frequency-controls">
+        <label for="intervalSeconds">Frecuencia de lectura (segundos):</label>
+        <input type="number" id="intervalSeconds" min="0.1" max="3600" step="0.1" value="1">
+        <button type="button" onclick="configurarFrecuencia()">Configurar frecuencia</button>
+        <span id="frequencyStatus" class="frequency-status" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+    </div>
+
+    <section class="card valve-card">
+      <h2>Válvula de Emergencia</h2>
+      <div class="pin-controls">
+        <button id="valveButton" type="button" class="valve-button valve-unknown" onclick="alternarValvula()" disabled>ESTADO DESCONOCIDO</button>
+      </div>
+    </section>
+
+    <section class="card recording-card">
+      <h2>Grabación de datos</h2>
+      <div class="recording-controls">
+        <div class="recording-duration">
+          <label for="recordSeconds">Duración (segundos):</label>
+          <input type="number" id="recordSeconds" min="1" step="1" value="10">
+        </div>
+        <button id="btnRecord" onclick="guardarGrabacion()">Grabar datos</button>
+      </div>
+      <div id="recordingStatus" class="recording-status" role="status" aria-live="polite">
+        <span id="recordingIndicator" class="recording-dot" hidden></span>
+        <span id="recordingMessage">Sin grabación</span>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Panel de Lecturas -->
+  <div class="card data-card">
+    <div class="section-heading">
+      <h2>Datos en Tiempo Real</h2>
+      <span id="frequencyIndicator" class="frequency-indicator">Frecuencia de lectura: 1 s</span>
+    </div>
+    <div class="metric-grid">
+      <div class="metric-box">
+        <select class="metric-title" id="metricSelect1" aria-label="Dato del visor grande 1" onchange="actualizarVisores()">
+          <option value="sensor_raw" selected>Lectura RAW (ADC)</option>
+          <option value="voltaje">Voltaje</option>
+          <option value="valve-status">Estado de válvula</option>
+          <option value="pressure1">Presión 1</option>
+          <option value="pressure2">Presión 2</option>
+          <option value="temperature">Temperatura</option>
+        </select>
+        <div class="metric-value" id="metricValue1">--</div>
+      </div>
+      <div class="metric-box">
+        <select class="metric-title" id="metricSelect2" aria-label="Dato del visor grande 2" onchange="actualizarVisores()">
+          <option value="sensor_raw">Lectura RAW (ADC)</option>
+          <option value="voltaje" selected>Voltaje</option>
+          <option value="valve-status">Estado de válvula</option>
+          <option value="pressure1">Presión 1</option>
+          <option value="pressure2">Presión 2</option>
+          <option value="temperature">Temperatura</option>
+        </select>
+        <div class="metric-value" id="metricValue2">--</div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <section class="chart-panel">
+        <div class="chart-heading">
+          <div class="chart-title-controls">
+            <h3>Gráfico 1</h3>
+            <select id="chart1Variable" aria-label="Variable del gráfico 1" onchange="dibujarGraficas()">
+              <option value="sensor_raw">Sensor raw</option>
+              <option value="voltaje">Voltaje</option>
+              <option value="valve-status">Estado de válvula</option>
+              <option value="pressure1">Presión 1</option>
+              <option value="pressure2">Presión 2</option>
+              <option value="temperature">Temperatura</option>
+            </select>
+          </div>
+          <span class="chart-reading"><span id="chart1LatestValue" class="chart-reading-value">--</span><span id="chart1Unit">ADC</span></span>
+        </div>
+        <div class="chart-canvas-wrap">
+          <canvas id="chart1" role="img" aria-label="Gráfico de la variable seleccionada durante los últimos 60 segundos"></canvas>
+          <div class="chart-tooltip" id="chart1Tooltip" hidden></div>
+        </div>
+      </section>
+      <section class="chart-panel">
+        <div class="chart-heading">
+          <h3>Temperatura</h3>
+          <span class="chart-reading"><span id="chart2LatestValue" class="chart-reading-value">--</span><span class="chart-unit">°C</span></span>
+        </div>
+        <div class="chart-canvas-wrap">
+          <canvas id="chart2" role="img" aria-label="Gráfico de temperatura durante los últimos 60 segundos"></canvas>
+          <div class="chart-tooltip" id="chart2Tooltip" hidden></div>
+        </div>
+      </section>
+      <section class="chart-panel">
+        <div class="chart-heading">
+          <h3>Presión 1</h3>
+          <span class="chart-reading"><span id="chart3LatestValue" class="chart-reading-value">--</span><span class="chart-unit">bar</span></span>
+        </div>
+        <div class="chart-canvas-wrap">
+          <canvas id="chart3" role="img" aria-label="Gráfico de presión 1 durante los últimos 60 segundos"></canvas>
+          <div class="chart-tooltip" id="chart3Tooltip" hidden></div>
+        </div>
+      </section>
+      <section class="chart-panel">
+        <div class="chart-heading">
+          <h3>Presión 2</h3>
+          <span class="chart-reading"><span id="chart4LatestValue" class="chart-reading-value">--</span><span class="chart-unit">bar</span></span>
+        </div>
+        <div class="chart-canvas-wrap">
+          <canvas id="chart4" role="img" aria-label="Gráfico de presión 2 durante los últimos 60 segundos"></canvas>
+          <div class="chart-tooltip" id="chart4Tooltip" hidden></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+</div>
+
+<dialog id="recordingPreview">
+  <div class="preview-heading">
+    <h2>Archivo TXT guardado</h2>
+    <button type="button" onclick="document.getElementById('recordingPreview').close()">Cerrar</button>
+  </div>
+  <pre id="recordingPreviewContent"></pre>
+</dialog>
+
+<script>
+  let timerId = null;
+  let conectado = false;
+  const sensorHistory = [];
+  const chartWindowMs = 60000;
+  let recording = null;
+  let pendingRecordingContent = null;
+  let valveStatus = null;
+  let changingValve = false;
+  let latestData = null;
+  const chartPoints = new Map();
+  let readIntervalSeconds = 1;
+
+  setInterval(dibujarGraficas, 1000);
+  window.addEventListener("resize", dibujarGraficas);
+  document.querySelectorAll(".chart-panel canvas").forEach(canvas => {
+    canvas.addEventListener("pointermove", mostrarTooltipGrafica);
+    canvas.addEventListener("pointerleave", () => {
+      document.getElementById(`${canvas.id}Tooltip`).hidden = true;
+    });
+  });
+
+  function toggleConexion() {
+    if (conectado) {
+      detenerLectura();
+    } else {
+      iniciarLectura();
+    }
+  }
+
+  function iniciarLectura() {
+    const rawIp = document.getElementById("ipInput").value.trim();
+    if (!rawIp) {
+      alert("Por favor, ingresa una IP válida.");
+      return;
+    }
+
+    // Asegurar formato URL completo
+    const ip = rawIp.startsWith("http://") ? rawIp : "http://" + rawIp;
+    
+    conectado = true;
+    actualizarUIConexion(true);
+
+    const ms = readIntervalSeconds * 1000;
+
+    // Consulta inmediata
+    pedirDatos(ip);
+    
+    // Bucle periódico
+    timerId = setInterval(() => pedirDatos(ip), ms);
+  }
+
+  function detenerLectura() {
+    if (timerId) clearInterval(timerId);
+    timerId = null;
+    conectado = false;
+    actualizarUIConexion(false);
+    
+  }
+
+  function configurarFrecuencia() {
+    const input = document.getElementById("intervalSeconds");
+    const frequencyStatus = document.getElementById("frequencyStatus");
+    const seconds = Number(input.value);
+
+    if (!Number.isFinite(seconds) || seconds < 0.1 || seconds > 3600 || !input.validity.valid) {
+      frequencyStatus.innerText = "Ingresa un valor entre 0.1 y 3600 segundos.";
+      input.focus();
+      return;
+    }
+
+    readIntervalSeconds = seconds;
+    document.getElementById("frequencyIndicator").innerText = `Frecuencia de lectura: ${formatearFrecuencia(seconds)} s`;
+    frequencyStatus.innerText = `Frecuencia configurada: ${formatearFrecuencia(seconds)} s`;
+
+    if (conectado) {
+      const rawIp = document.getElementById("ipInput").value.trim();
+      const ip = rawIp.startsWith("http://") || rawIp.startsWith("https://") ? rawIp : `http://${rawIp}`;
+      clearInterval(timerId);
+      timerId = setInterval(() => pedirDatos(ip), seconds * 1000);
+    }
+  }
+
+  function formatearFrecuencia(seconds) {
+    return Number(seconds.toFixed(3)).toString();
+  }
+
+  async function controlarPin(estado) {
+    if (estado !== "HIGH" && estado !== "LOW") return;
+
+    const rawIp = document.getElementById("ipInput").value.trim();
+    if (!rawIp) {
+      console.error("Ingresa la dirección IP del Arduino antes de cambiar la válvula.");
+      return;
+    }
+
+    const baseUrl = rawIp.startsWith("http://") || rawIp.startsWith("https://")
+      ? rawIp
+      : `http://${rawIp}`;
+    try {
+      const response = await fetch(`${baseUrl}/pin?state=${estado}`);
+      const responseText = await response.text();
+      if (!response.ok) throw new Error(`HTTP ${response.status}: ${responseText}`);
+      const normalizedIp = rawIp.startsWith("http://") || rawIp.startsWith("https://")
+        ? rawIp
+        : `http://${rawIp}`;
+      await pedirDatos(normalizedIp);
+    } catch (error) {
+      console.error(`Error enviando la orden ${estado}:`, error);
+    }
+  }
+
+  async function alternarValvula() {
+    if (changingValve || (valveStatus !== 0 && valveStatus !== 1)) return;
+
+    changingValve = true;
+    actualizarBotonValvula();
+    try {
+      await controlarPin(valveStatus === 1 ? "LOW" : "HIGH");
+    } finally {
+      changingValve = false;
+      actualizarBotonValvula();
+    }
+  }
+
+  function actualizarBotonValvula() {
+    const button = document.getElementById("valveButton");
+    button.disabled = changingValve || (valveStatus !== 0 && valveStatus !== 1);
+    button.classList.toggle("valve-open", valveStatus === 1);
+    button.classList.toggle("valve-closed", valveStatus === 0);
+    button.classList.toggle("valve-unknown", valveStatus !== 0 && valveStatus !== 1);
+
+    if (valveStatus === 1) {
+      button.innerText = "CERRAR VÁLVULA DE EMERGENCIA";
+    } else if (valveStatus === 0) {
+      button.innerText = "ABRIR VÁLVULA DE EMERGENCIA";
+    } else {
+      button.innerText = "ESTADO DESCONOCIDO";
+    }
+  }
+
+  async function pedirDatos(baseUrl) {
+    try {
+      const response = await fetch(baseUrl, { cache: "no-store" });
+      if (!response.ok) throw new Error("HTTP Status " + response.status);
+
+      const data = await response.json();
+      latestData = data;
+
+      const receivedValveStatus = Number(data["valve-status"]);
+      if (receivedValveStatus === 0 || receivedValveStatus === 1) {
+        valveStatus = receivedValveStatus;
+        actualizarBotonValvula();
+      }
+
+      actualizarVisores();
+      sensorHistory.push({
+        time: Date.now(),
+        sensor_raw: valorNumerico(data.sensor_raw),
+        voltaje: valorNumerico(data.voltaje),
+        "valve-status": valorNumerico(data["valve-status"]),
+        pressure1: valorNumerico(data.pressure1),
+        pressure2: valorNumerico(data.pressure2),
+        temperature: valorNumerico(data.temperature)
+      });
+      if (recording) {
+        if (Date.now() >= recording.endsAt) {
+          finalizarGrabacion();
+        } else {
+          recording.lines.push(`${new Date().toISOString()} | ${JSON.stringify(data)}`);
+          document.getElementById("recordingMessage").innerText = `Grabación en curso · ${recording.lines.length} muestras`;
+        }
+      }
+
+    } catch (error) {
+      console.error("Error leyendo datos desde " + baseUrl, error);
+    }
+  }
+
+  function actualizarVisores() {
+    const selections = [
+      ["metricSelect1", "metricValue1"],
+      ["metricSelect2", "metricValue2"]
+    ];
+
+    selections.forEach(([selectId, valueId]) => {
+      const variable = document.getElementById(selectId).value;
+      const valueElement = document.getElementById(valueId);
+      const value = latestData ? latestData[variable] : null;
+
+      if (value === null || value === undefined || value === "") {
+        valueElement.innerText = "--";
+      } else if (variable === "valve-status") {
+        valueElement.innerText = Number(value) === 1 ? "Abierta" : Number(value) === 0 ? "Cerrada" : "--";
+      } else if (variable === "voltaje") {
+        valueElement.innerText = `${Number(value).toFixed(2)} V`;
+      } else if (variable === "temperature") {
+        valueElement.innerText = `${value} °C`;
+      } else if (variable === "pressure1" || variable === "pressure2") {
+        valueElement.innerText = `${value} bar`;
+      } else {
+        valueElement.innerText = value;
+      }
+    });
+  }
+
+  function valorNumerico(value) {
+    if (value === null || value === undefined || value === "") return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function dibujarGraficas() {
+    const variableSeleccionada = document.getElementById("chart1Variable").value;
+    document.getElementById("chart1Unit").innerText = obtenerUnidad(variableSeleccionada);
+    actualizarUltimaLecturaGrafica("chart1LatestValue", variableSeleccionada);
+    actualizarUltimaLecturaGrafica("chart2LatestValue", "temperature");
+    actualizarUltimaLecturaGrafica("chart3LatestValue", "pressure1");
+    actualizarUltimaLecturaGrafica("chart4LatestValue", "pressure2");
+    dibujarGrafica("chart1", variableSeleccionada);
+    dibujarGrafica("chart2", "temperature");
+    dibujarGrafica("chart3", "pressure1");
+    dibujarGrafica("chart4", "pressure2");
+  }
+
+  function actualizarUltimaLecturaGrafica(elementId, variable) {
+    const latestSample = [...sensorHistory]
+      .reverse()
+      .find(sample => sample.time >= Date.now() - chartWindowMs && sample[variable] !== null);
+    document.getElementById(elementId).innerText = latestSample
+      ? formatearValor(variable, latestSample[variable])
+      : "--";
+  }
+
+  function dibujarGrafica(canvasId, variable) {
+    const canvas = document.getElementById(canvasId);
+    const context = canvas.getContext("2d");
+    const bounds = canvas.getBoundingClientRect();
+    const pixelRatio = window.devicePixelRatio || 1;
+    const width = bounds.width;
+    const height = bounds.height;
+    const now = Date.now();
+    const startTime = now - chartWindowMs;
+    const samples = sensorHistory
+      .filter(sample => sample.time >= startTime && sample[variable] !== null)
+      .map(sample => ({ time: sample.time, value: sample[variable] }));
+
+    while (sensorHistory.length && sensorHistory[0].time < startTime) sensorHistory.shift();
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+    context.scale(pixelRatio, pixelRatio);
+    context.clearRect(0, 0, width, height);
+
+    const padding = { top: 12, right: 12, bottom: 28, left: 42 };
+    const plotWidth = width - padding.left - padding.right;
+    const plotHeight = height - padding.top - padding.bottom;
+    const values = samples.map(sample => sample.value);
+    let minValue = values.length ? Math.min(...values) : 0;
+    let maxValue = values.length ? Math.max(...values) : 1;
+    if (minValue === maxValue) {
+      const padding = Math.max(Math.abs(minValue) * 0.1, 1);
+      minValue -= padding;
+      maxValue += padding;
+    } else {
+      const padding = (maxValue - minValue) * 0.1;
+      minValue -= padding;
+      maxValue += padding;
+    }
+    const valueRange = maxValue - minValue;
+
+    context.font = "12px Segoe UI, sans-serif";
+    context.textAlign = "right";
+    context.textBaseline = "middle";
+    context.strokeStyle = "#e2e6ea";
+    context.fillStyle = "#68727d";
+    context.lineWidth = 1;
+
+    for (let tick = 0; tick <= 4; tick++) {
+      const y = padding.top + (plotHeight * tick) / 4;
+      const value = maxValue - (valueRange * tick) / 4;
+      context.beginPath();
+      context.moveTo(padding.left, y);
+      context.lineTo(width - padding.right, y);
+      context.stroke();
+      context.fillText(formatearValor(variable, value), padding.left - 8, y);
+    }
+
+    context.textAlign = "center";
+    context.textBaseline = "top";
+    context.fillText("-60 s", padding.left, height - padding.bottom + 8);
+    context.fillText("-30 s", padding.left + plotWidth / 2, height - padding.bottom + 8);
+    context.fillText("ahora", width - padding.right, height - padding.bottom + 8);
+
+    const points = samples.map(sample => ({
+      time: sample.time,
+      value: sample.value,
+      x: padding.left + ((sample.time - startTime) / chartWindowMs) * plotWidth,
+      y: padding.top + ((maxValue - sample.value) / valueRange) * plotHeight
+    }));
+    chartPoints.set(canvasId, points);
+    if (points.length === 0) return;
+
+    context.strokeStyle = variable === "valve-status" ? "#dc3545" : "#087f8c";
+    context.lineWidth = 2;
+    context.beginPath();
+    points.forEach((point, index) => {
+      if (index === 0) context.moveTo(point.x, point.y);
+      else context.lineTo(point.x, point.y);
+    });
+    context.stroke();
+  }
+
+  function mostrarTooltipGrafica(event) {
+    const canvas = event.currentTarget;
+    const points = chartPoints.get(canvas.id) || [];
+    const tooltip = document.getElementById(`${canvas.id}Tooltip`);
+    const wrapper = canvas.parentElement;
+    const bounds = canvas.getBoundingClientRect();
+    const pointerX = event.clientX - bounds.left;
+    const pointerY = event.clientY - bounds.top;
+    let nearest = null;
+
+    for (let index = 0; index < points.length; index++) {
+      const start = points[index];
+      const end = points[index + 1] || start;
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const lengthSquared = dx * dx + dy * dy;
+      const ratio = lengthSquared === 0
+        ? 0
+        : Math.max(0, Math.min(1, ((pointerX - start.x) * dx + (pointerY - start.y) * dy) / lengthSquared));
+      const closestX = start.x + ratio * dx;
+      const closestY = start.y + ratio * dy;
+      const distance = Math.hypot(pointerX - closestX, pointerY - closestY);
+
+      if (!nearest || distance < nearest.distance) {
+        nearest = {
+          distance,
+          value: start.value + ratio * (end.value - start.value)
+        };
+      }
+    }
+
+    if (!nearest || nearest.distance > 16) {
+      tooltip.hidden = true;
+      return;
+    }
+
+    const variable = canvas.id === "chart1"
+      ? document.getElementById("chart1Variable").value
+      : { chart2: "temperature", chart3: "pressure1", chart4: "pressure2" }[canvas.id];
+    tooltip.textContent = `${formatearValor(variable, nearest.value)} ${obtenerUnidad(variable)}`;
+    tooltip.hidden = false;
+
+    const left = Math.min(pointerX + 14, wrapper.clientWidth - tooltip.offsetWidth - 4);
+    const top = Math.max(4, Math.min(pointerY - tooltip.offsetHeight - 12, wrapper.clientHeight - tooltip.offsetHeight - 4));
+    tooltip.style.left = `${Math.max(4, left)}px`;
+    tooltip.style.top = `${top}px`;
+  }
+
+  function obtenerUnidad(variable) {
+    return {
+      sensor_raw: "ADC",
+      voltaje: "V",
+      "valve-status": "estado (0/1)",
+      pressure1: "bar",
+      pressure2: "bar",
+      temperature: "°C"
+    }[variable] || "";
+  }
+
+  function formatearValor(variable, value) {
+    if (variable === "valve-status" || variable === "sensor_raw") return String(Math.round(value));
+    return value.toFixed(variable === "voltaje" ? 2 : 1);
+  }
+
+  function iniciarGrabacion() {
+    if (!conectado) {
+      actualizarEstadoGrabacion("Conecta el dispositivo antes de grabar.");
+      return;
+    }
+
+    const seconds = Number(document.getElementById("recordSeconds").value);
+    if (!Number.isInteger(seconds) || seconds < 1) {
+      actualizarEstadoGrabacion("Ingresa una duración válida de al menos 1 segundo.");
+      return;
+    }
+
+    pendingRecordingContent = null;
+    recording = {
+      startedAt: Date.now(),
+      endsAt: Date.now() + seconds * 1000,
+      lines: []
+    };
+
+    document.getElementById("recordSeconds").disabled = true;
+    document.getElementById("btnRecord").disabled = true;
+    document.getElementById("btnToggle").disabled = true;
+    actualizarEstadoGrabacion(`Grabación en curso · ${seconds} segundos`, true);
+    recording.timeoutId = setTimeout(finalizarGrabacion, seconds * 1000);
+  }
+
+  function finalizarGrabacion() {
+    if (!recording) return;
+
+    const completedRecording = recording;
+    recording = null;
+    clearTimeout(completedRecording.timeoutId);
+    actualizarEstadoGrabacion("Grabación finalizada. Guardando archivo...");
+
+    const header = [
+      "Registro de datos del desalinizador",
+      `Inicio: ${new Date(completedRecording.startedAt).toISOString()}`,
+      `Fin: ${new Date().toISOString()}`,
+      `Muestras: ${completedRecording.lines.length}`,
+      "Formato: fecha y hora ISO | datos JSON",
+      ""
+    ].join("\r\n");
+    pendingRecordingContent = {
+      content: header + completedRecording.lines.join("\r\n"),
+      sampleCount: completedRecording.lines.length
+    };
+
+    document.getElementById("recordSeconds").disabled = false;
+    document.getElementById("btnRecord").disabled = false;
+    document.getElementById("btnRecord").innerText = "Guardar TXT";
+    document.getElementById("btnToggle").disabled = false;
+    actualizarEstadoGrabacion(`Captura finalizada · ${completedRecording.lines.length} muestras. Pulsa Guardar TXT para elegir dónde guardarlas.`);
+  }
+
+  async function guardarGrabacion() {
+    if (!pendingRecordingContent) {
+      iniciarGrabacion();
+      return;
+    }
+
+    if (!window.showSaveFilePicker) {
+      actualizarEstadoGrabacion("Este navegador no permite elegir una ubicación para guardar el TXT.");
+      return;
+    }
+
+    try {
+      const fileHandle = await window.showSaveFilePicker({
+        suggestedName: `datos_desalinizador_${new Date().toISOString().replace(/[:.]/g, "-")}.txt`,
+        types: [{ description: "Archivo de texto", accept: { "text/plain": [".txt"] } }]
+      });
+      const writable = await fileHandle.createWritable();
+      await writable.write(pendingRecordingContent.content);
+      await writable.close();
+
+      document.getElementById("recordingPreviewContent").textContent = pendingRecordingContent.content;
+      document.getElementById("recordingPreview").showModal();
+      actualizarEstadoGrabacion(`Archivo TXT guardado. ${pendingRecordingContent.sampleCount} muestras.`);
+      pendingRecordingContent = null;
+      document.getElementById("btnRecord").innerText = "Grabar datos";
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        actualizarEstadoGrabacion(`Error guardando el archivo: ${error.message}`);
+      } else {
+        actualizarEstadoGrabacion("Guardado cancelado. Pulsa Guardar TXT para elegir otra ubicación.");
+      }
+    }
+  }
+
+  function actualizarEstadoGrabacion(message, isRecording = false) {
+    const status = document.getElementById("recordingStatus");
+    document.getElementById("recordingMessage").innerText = message;
+    document.getElementById("recordingIndicator").hidden = !isRecording;
+    status.classList.toggle("active", isRecording);
+  }
+
+  function actualizarUIConexion(estaConectado) {
+    const btn = document.getElementById("btnToggle");
+    const inputIp = document.getElementById("ipInput");
+
+    if (estaConectado) {
+      btn.innerText = "Desconectar";
+      btn.className = "disconnect";
+      inputIp.disabled = true;
+    } else {
+      btn.innerText = "Conectar";
+      btn.className = "";
+      inputIp.disabled = false;
+    }
+  }
+</script>
+
+</body>
+</html>
